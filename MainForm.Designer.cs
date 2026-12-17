@@ -134,7 +134,10 @@ namespace BlobStoreHolderExplorer
             this.gridId.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             this.gridId.Location = new Point(334, 10);
             this.gridId.Size = new Size(334, 21);
-            this.gridId.Items.AddRange(new object[] { "documents_grid", "douments_portlet_grid_%", "documents_portlet_grid_", "documents_grid_" });
+            this.gridId.Items.AddRange(new object[] {
+                "documents_grid", GridSql.PortletPrefix + "%", GridSql.PortletTemplate,
+                "documents_portlet_grid_", "documents_grid_"
+            });
             this.gridId.Text = "documents_grid";
             this.gridId.TabIndex = 2;
             // directTarget

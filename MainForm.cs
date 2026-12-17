@@ -23,6 +23,8 @@ namespace BlobStoreHolderExplorer
         private string editorOriginal;
         /// <summary>Во время заполнения таблицы обработчики пропускают программные изменения.</summary>
         private bool updating;
+        /// <summary>Пользователь выбрал шаблон, в который можно вставить один GUID без префикса.</summary>
+        private bool enteringPortletId;
 
         /// <summary>Настраивает обе таблицы, подключает обработчики событий и открывает редактор колонок.</summary>
         public MainForm()
@@ -47,7 +49,8 @@ namespace BlobStoreHolderExplorer
             input.TextChanged += (s, e) => ClearDocument();
             targetMode.SelectedIndexChanged += (s, e) => ChangeTarget();
             login.TextChanged += (s, e) => InvalidateOutput();
-            gridId.TextChanged += (s, e) => InvalidateOutput();
+            gridId.TextChanged += (s, e) => GridIdChanged();
+            gridId.DropDownClosed += (s, e) => SelectPortletGuid();
             directTarget.TextChanged += (s, e) => InvalidateOutput();
             format.SelectedIndexChanged += (s, e) => ChangeFormat();
             editor.TextChanged += (s, e) => {
@@ -123,6 +126,32 @@ namespace BlobStoreHolderExplorer
         private bool FieldsMode => format.SelectedIndex == 3;
         /// <summary>Готовит параметры SQL по текущему ключу, ID или паре GridId и владельца.</summary>
         private GridSql Target() => new GridSql(Mode, Direct ? directTarget.Text : gridId.Text, login.Text);
+
+        /// <summary>При вставке GUID поверх всего шаблона восстанавливает префикс в поле GridId.</summary>
+        private void GridIdChanged()
+        {
+            InvalidateOutput();
+            if (enteringPortletId && Guid.TryParse(gridId.Text, out Guid instanceId))
+            {
+                gridId.Text = GridSql.PortletPrefix + instanceId;
+                gridId.Select(gridId.Text.Length, 0);
+                return;
+            }
+            enteringPortletId = gridId.Text == GridSql.PortletTemplate;
+            if (enteringPortletId && !gridId.DroppedDown)
+                SelectPortletGuid();
+        }
+
+        /// <summary>Выделяет GUID для замены после того, как WinForms завершит выбор пункта.</summary>
+        private void SelectPortletGuid()
+        {
+            if (!gridId.IsHandleCreated || gridId.Text != GridSql.PortletTemplate) return;
+            gridId.BeginInvoke(new Action(() => {
+                if (gridId.Text != GridSql.PortletTemplate) return;
+                gridId.Select(GridSql.PortletPrefix.Length, "GUID".Length);
+                status.Text = "Вместо GUID вставьте instanceid портлета. В ELMA откройте F12 → Elements и найдите div с атрибутом instanceid.";
+            }));
+        }
 
         /// <summary>Показывает поля для выбранного способа поиска записи и сбрасывает предыдущий результат.</summary>
         private void ChangeTarget()
@@ -269,6 +298,7 @@ namespace BlobStoreHolderExplorer
         /// <summary>Подставляет точный GridId из записи и снимает прежний выбор маски в списке.</summary>
         private void SetLoadedGridId(string value)
         {
+            enteringPortletId = false;
             gridId.SelectedIndex = -1;
             gridId.Text = value;
         }

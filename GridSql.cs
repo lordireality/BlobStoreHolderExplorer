@@ -24,6 +24,10 @@ namespace BlobStoreHolderExplorer
     {
         /// <summary>Префикс ключей провайдера настроек таблиц ELMA.</summary>
         private const string Provider = "dcb7cb22-3717-4df3-90f2-b9909a5f7c4d";
+        /// <summary>Префикс из FolderController ELMA. В ключах слово douments пишется без c.</summary>
+        internal const string PortletPrefix = "douments_portlet_grid_";
+        /// <summary>Вместо GUID пользователь вводит instanceid портлета на странице.</summary>
+        internal const string PortletTemplate = PortletPrefix + "GUID";
         /// <summary>Число байтов в строке выгрузки. Кратно трём, чтобы знак <c>=</c> появлялся только в конце Base64.</summary>
         private const int BytesPerRow = 12000;
         /// <summary>Полный ключ записи при выборе по ключу.</summary>
@@ -59,7 +63,7 @@ namespace BlobStoreHolderExplorer
             }
             else
             {
-                string grid = address.Trim().Replace('/', '_');
+                string grid = NormalizeGridId(address);
                 if (grid.Length == 0) throw new ArgumentException("Введите GridId.");
                 string owner = Owner(mode, login);
                 Description = grid + "/" + owner;
@@ -69,6 +73,22 @@ namespace BlobStoreHolderExplorer
             }
             if (string.IsNullOrWhiteSpace(key) || key.Any(char.IsControl))
                 throw new ArgumentException("Укажите один полный Key без переносов строк.");
+        }
+
+        /// <summary>Приводит GUID экземпляра к формату ELMA и сохраняет суффикс грида.</summary>
+        private static string NormalizeGridId(string address)
+        {
+            string grid = address.Trim().Replace('/', '_');
+            if (!grid.StartsWith(PortletPrefix, StringComparison.Ordinal) || grid.Contains("%"))
+                return grid;
+
+            string value = grid.Substring(PortletPrefix.Length).Trim();
+            if (Guid.TryParse(value, out Guid instanceId))
+                return PortletPrefix + instanceId;
+            if (value.Length > 36 && Guid.TryParseExact(value.Substring(0, 36), "D", out instanceId))
+                return PortletPrefix + instanceId + value.Substring(36);
+
+            throw new ArgumentException("Вместо GUID вставьте instanceid портлета или выберите вариант с %.");
         }
 
         /// <summary>Возвращает суффикс ключа для личной настройки, шаблона или общей настройки.</summary>
@@ -94,24 +114,29 @@ namespace BlobStoreHolderExplorer
         /// <summary>Оставляет в GridId только один специальный символ LIKE — процент.</summary>
         private static string EscapeLike(string value) => value.Replace("!", "!!").Replace("_", "!_");
 
-        /// <summary>Отбирает ключи по маске GridId и точному имени владельца.</summary>
-        private string Matches => "\"Key\" LIKE " + Literal(pattern) + " ESCAPE '!'";
+        /// <summary>Отбирает ключи по точному значению или по маске с указанием владельца.</summary>
+        private string Matches => IsMask ? "\"Key\" LIKE " + Literal(pattern) + " ESCAPE '!'"
+                                         : "\"Key\" = " + Literal(key);
 
         /// <summary>Формирует условие выбора одной строки. При повторном ключе подзапрос завершится ошибкой.</summary>
         private string Where => id != null ? "WHERE id = " + id :
             "WHERE id = (SELECT id FROM blobstoreholder\r\n" +
-            "            WHERE \"Key\" = " + Literal(key) + ")";
+            "            WHERE " + Matches + ")";
 
-        /// <summary>Ищет ключи по маске GridId. Без маски показывает все ключи выбранного владельца.</summary>
+        /// <summary>Ищет портлет по GUID, гриды по маске или все ключи выбранного владельца.</summary>
         internal static string ListKeys(TargetMode mode, string login, string grid = "")
         {
             string filter = "";
+            string fields = "";
             if (mode != TargetMode.Id && mode != TargetMode.Key)
             {
-                var search = new GridSql(mode, grid.Contains("%") ? grid : "%", login);
+                bool portlet = grid.TrimStart().StartsWith(PortletPrefix, StringComparison.Ordinal);
+                var search = new GridSql(mode, portlet || grid.Contains("%") ? grid : "%", login);
                 filter = "  AND " + search.Matches + "\r\n";
+                if (portlet)
+                    fields = $", substring(\"Key\" from '{PortletPrefix}([0-9a-fA-F-]{{36}})') AS instance_id";
             }
-            return "SELECT id, \"Key\", octet_length(bigdata) AS bytes\r\n" +
+            return $"SELECT id, \"Key\", octet_length(bigdata) AS bytes{fields}\r\n" +
                    "FROM blobstoreholder\r\nWHERE bigdata IS NOT NULL\r\n" + filter + "ORDER BY id DESC;";
         }
 
