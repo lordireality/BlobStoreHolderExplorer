@@ -30,13 +30,17 @@ namespace BlobStoreHolderExplorer
         private readonly string key;
         /// <summary>Проверенный числовой идентификатор записи в формате SQL.</summary>
         private readonly string id;
+        /// <summary>Маска ключа для чтения нескольких записей одного владельца.</summary>
+        private readonly string pattern;
+        /// <summary>В GridId указан знак процента для поиска по LIKE.</summary>
+        internal bool IsMask => pattern != null;
         /// <summary>Подпись записи для формы и имени файла.</summary>
         internal string Description { get; }
         /// <summary>Распознаёт общую настройку по окончанию ключа.</summary>
         internal bool Shared => key != null && (key.EndsWith("/elma_all", StringComparison.Ordinal) ||
                                                 key.EndsWith("/elma", StringComparison.Ordinal));
 
-        /// <summary>Проверяет ID или формирует полный ключ из параметров выбранной записи.</summary>
+        /// <summary>Проверяет ID или формирует ключ либо маску из GridId и владельца.</summary>
         internal GridSql(TargetMode mode, string address, string login)
         {
             if (mode == TargetMode.Id)
@@ -57,8 +61,11 @@ namespace BlobStoreHolderExplorer
             {
                 string grid = address.Trim().Replace('/', '_');
                 if (grid.Length == 0) throw new ArgumentException("Введите GridId.");
-                Description = grid + "/" + Owner(mode, login);
+                string owner = Owner(mode, login);
+                Description = grid + "/" + owner;
                 key = Provider + Description;
+                if (grid.Contains("%"))
+                    pattern = Provider + EscapeLike(grid) + "/" + EscapeLike(owner).Replace("%", "!%");
             }
             if (string.IsNullOrWhiteSpace(key) || key.Any(char.IsControl))
                 throw new ArgumentException("Укажите один полный Key без переносов строк.");
@@ -84,36 +91,50 @@ namespace BlobStoreHolderExplorer
         private static string Literal(string value) =>
             "E'" + value.Replace("\\", "\\\\").Replace("'", "''") + "'";
 
+        /// <summary>Оставляет в GridId только один специальный символ LIKE — процент.</summary>
+        private static string EscapeLike(string value) => value.Replace("!", "!!").Replace("_", "!_");
+
+        /// <summary>Отбирает ключи по маске GridId и точному имени владельца.</summary>
+        private string Matches => "\"Key\" LIKE " + Literal(pattern) + " ESCAPE '!'";
+
         /// <summary>Формирует условие выбора одной строки. При повторном ключе подзапрос завершится ошибкой.</summary>
         private string Where => id != null ? "WHERE id = " + id :
             "WHERE id = (SELECT id FROM blobstoreholder\r\n" +
             "            WHERE \"Key\" = " + Literal(key) + ")";
 
-        /// <summary>Формирует запрос для поиска ключей по владельцу или по всей таблице.</summary>
-        internal static string ListKeys(TargetMode mode, string login)
+        /// <summary>Ищет ключи по маске GridId. Без маски показывает все ключи выбранного владельца.</summary>
+        internal static string ListKeys(TargetMode mode, string login, string grid = "")
         {
             string filter = "";
             if (mode != TargetMode.Id && mode != TargetMode.Key)
             {
-                string suffix = Literal("/" + Owner(mode, login));
-                filter = "  AND \"Key\" LIKE '" + Provider + "%'\r\n" +
-                         "  AND right(\"Key\", length(" + suffix + ")) = " + suffix + "\r\n";
+                var search = new GridSql(mode, grid.Contains("%") ? grid : "%", login);
+                filter = "  AND " + search.Matches + "\r\n";
             }
             return "SELECT id, \"Key\", octet_length(bigdata) AS bytes\r\n" +
                    "FROM blobstoreholder\r\nWHERE bigdata IS NOT NULL\r\n" + filter + "ORDER BY id DESC;";
         }
 
-        /// <summary>Строит запрос выгрузки данных выбранной записи упорядоченными порциями Base64.</summary>
-        internal string Select() =>
-            $"SELECT translate(encode(substring(bigdata FROM pos FOR {BytesPerRow}), 'base64'), E'\\r\\n', '') AS base64\r\n" +
-            "FROM blobstoreholder\r\n" +
-            $"CROSS JOIN LATERAL generate_series(1, octet_length(bigdata), {BytesPerRow}) AS part(pos)\r\n" +
-            Where + "\r\nORDER BY pos;";
+        /// <summary>Выгружает Base64 частями. При поиске по маске группирует части по ID записи.</summary>
+        internal string Select()
+        {
+            string fields = IsMask ? "id, \"Key\", pos, " : "";
+            string where = IsMask ? "WHERE " + Matches : Where;
+            string order = IsMask ? "id DESC, pos" : "pos";
+            return $"SELECT {fields}translate(encode(substring(bigdata FROM pos FOR {BytesPerRow}), 'base64'), E'\\r\\n', '') AS base64\r\n" +
+                   "FROM blobstoreholder\r\n" +
+                   $"CROSS JOIN LATERAL generate_series(1, octet_length(bigdata), {BytesPerRow}) AS part(pos)\r\n" +
+                   where + "\r\nORDER BY " + order + ";";
+        }
 
-        /// <summary>Строит запрос замены двоичных настроек с возвратом идентификатора обновлённой строки.</summary>
-        internal string Update(byte[] data) =>
-            "UPDATE blobstoreholder\r\n" +
-            "SET bigdata = decode('" + Convert.ToBase64String(data) + "', 'base64')\r\n" +
-            Where + "\r\nRETURNING id;";
+        /// <summary>Обновляет только одну запись по точному ключу или ID, в том числе при откате.</summary>
+        internal string Update(byte[] data)
+        {
+            if (IsMask)
+                throw new ArgumentException("Для обновления или отката укажите ID записи, полный Key или точный GridId.");
+            return "UPDATE blobstoreholder\r\n" +
+                   "SET bigdata = decode('" + Convert.ToBase64String(data) + "', 'base64')\r\n" +
+                   Where + "\r\nRETURNING id;";
+        }
     }
 }

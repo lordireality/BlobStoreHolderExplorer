@@ -11,7 +11,7 @@ namespace BlobStoreHolderExplorer
         private TextBox directTarget;
         /// <summary>Подпись поля GridId при выборе настройки по владельцу.</summary>
         private Label labelGrid;
-        /// <summary>Идентификатор грида для составления ключа, включая суффикс портлета.</summary>
+        /// <summary>Точный GridId или маска с процентом для поиска нескольких портлетов.</summary>
         private ComboBox gridId;
         /// <summary>Копирует SQL для поиска записей в выбранной области.</summary>
         private Button listButton;
@@ -25,7 +25,7 @@ namespace BlobStoreHolderExplorer
         private DataGridView fieldTable;
         /// <summary>Логин владельца без префикса u_.</summary>
         private TextBox login;
-        /// <summary>Копирует запрос выгрузки Base64 для выбранной записи.</summary>
+        /// <summary>Копирует запрос выгрузки Base64 по точному адресу или маске GridId.</summary>
         private Button selectButton;
         /// <summary>Подпись исходного значения в верхней части формы.</summary>
         private Label labelBase64;
@@ -134,7 +134,7 @@ namespace BlobStoreHolderExplorer
             this.gridId.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top;
             this.gridId.Location = new Point(334, 10);
             this.gridId.Size = new Size(334, 21);
-            this.gridId.Items.AddRange(new object[] { "documents_grid", "douments_portlet_grid_", "documents_portlet_grid_", "documents_grid_" });
+            this.gridId.Items.AddRange(new object[] { "documents_grid", "douments_portlet_grid_%", "documents_portlet_grid_", "documents_grid_" });
             this.gridId.Text = "documents_grid";
             this.gridId.TabIndex = 2;
             // directTarget

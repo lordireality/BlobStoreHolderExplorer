@@ -56,12 +56,15 @@ namespace BlobStoreHolderExplorer
                 generateButton.Enabled = original != null && editor.Text != editorOriginal;
             };
             listButton.Click += (s, e) => Run(() => {
-                Copy(GridSql.ListKeys(Mode, login.Text));
+                Copy(GridSql.ListKeys(Mode, login.Text, gridId.Text));
                 status.Text = "Запрос скопирован. Выполните его и выберите нужную запись по ID или полному Key.";
             });
             selectButton.Click += (s, e) => Run(() => {
-                Copy(Target().Select());
-                status.Text = "SELECT скопирован. Выполните его и вставьте все строки столбца base64 в исходном порядке.";
+                var target = Target();
+                Copy(target.Select());
+                status.Text = target.IsMask
+                    ? "SELECT скопирован. Выберите «ID записи», укажите один id и вставьте его строки base64 по порядку pos."
+                    : "SELECT скопирован. Выполните его и вставьте все строки столбца base64 в исходном порядке.";
             });
             openButton.Click += (s, e) => Run(OpenInput);
             clearButton.Click += (s, e) => { input.Clear(); input.Focus(); };
@@ -263,6 +266,13 @@ namespace BlobStoreHolderExplorer
                 "Вставьте все строки столбца base64 и нажмите «Разобрать».";
         }
 
+        /// <summary>Подставляет точный GridId из записи и снимает прежний выбор маски в списке.</summary>
+        private void SetLoadedGridId(string value)
+        {
+            gridId.SelectedIndex = -1;
+            gridId.Text = value;
+        }
+
         /// <summary>Декодирует Base64, заполняет выбранный редактор и запоминает исходные данные для отката.</summary>
         private void Parse()
         {
@@ -271,7 +281,11 @@ namespace BlobStoreHolderExplorer
                 var bytes = BlobValue.FromText(input.Text);
                 fields = new BlobFields(bytes);
                 original = bytes;
-                if (fields.GridId != null) gridId.Text = loadedGrid.Text = fields.GridId;
+                if (fields.GridId != null)
+                {
+                    loadedGrid.Text = fields.GridId;
+                    SetLoadedGridId(fields.GridId);
+                }
                 parseButton.Enabled = false;
                 search.Enabled = resetButton.Enabled = true;
                 search.Clear();
@@ -296,7 +310,7 @@ namespace BlobStoreHolderExplorer
             document = GridDocument.FromText(input.Text);
             original = document.Original;
             loadedGrid.Text = (document.UseForAllUsers ? "UseForAllUsers = true   " : "") + document.GridId;
-            gridId.Text = document.GridId;
+            SetLoadedGridId(document.GridId);
             columns = document.Columns.OrderByDescending(c => c.OnView)
                 .ThenByDescending(c => c.WasVisible).ThenBy(c => c.Container)
                 .ThenBy(c => c.Order).ThenBy(c => c.DisplayName).ToArray();
