@@ -1,0 +1,67 @@
+# Сборка и публикация .NET
+[Bb]in/
+[Oo]bj/
+[Dd]ebug*/
+[Rr]elease*/
+[Bb]uild/
+[Bb]uilds/
+[Aa]rtifacts/
+[Pp]ublish/
+[Oo]ut/
+[Dd]ist/
+[Tt]est[Rr]esults/
+[Pp]ackages/
+x64/
+x86/
+[Aa][Rr][Mm]64/
+
+# Скомпилированные файлы и архивы
+*.exe
+*.exe.config
+*.dll
+*.pdb
+*.msi
+*.nupkg
+*.snupkg
+*.zip
+*.7z
+*.rar
+*.tar.gz
+
+# Локальные настройки IDE
+.vs/
+.idea/
+.vscode/
+*.suo
+*.user
+*.rsuser
+*.userosscache
+*.sln.docstates
+
+# Временные файлы и журналы
+*.cache
+*.binlog
+*.log
+*.tmp
+*.bak
+*.dmp
+*.orig
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Локальные настройки и выгрузки из базы
+.env
+.env.*
+!.env.example
+[Ee]xports/
+*.b64
+*.base64
+*.bin
+*.csv
+*.tsv
+*.documents_grid.txt
+*_base64.txt
+*_update.sql
+*_rollback.sql
